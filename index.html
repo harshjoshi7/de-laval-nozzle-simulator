@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>De Laval Nozzle Simulator</title>
+  <meta name="description" content="Interactive quasi-one-dimensional converging-diverging nozzle simulator: isentropic flow, normal shocks, flow regimes, thrust coefficient and mass flow.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>De Laval Nozzle Simulator</h1>
+      <p class="sub">Quasi-1D isentropic flow with normal shocks &middot; calorically perfect gas &middot; SI units</p>
+    </div>
+    <a class="readme" href="https://github.com/harshjoshi7/de-laval-nozzle-simulator#readme">Physics &amp; assumptions</a>
+  </header>
+
+  <div class="layout">
+    <aside class="controls" aria-label="Inputs">
+      <form id="inputs" autocomplete="off" novalidate>
+        <fieldset>
+          <legend>Gas</legend>
+          <label>Preset
+            <select id="gas">
+              <option value="air">Air (&gamma; 1.40, R 287.05)</option>
+              <option value="n2">Nitrogen (&gamma; 1.40, R 296.80)</option>
+              <option value="he">Helium (&gamma; 1.667, R 2077.1)</option>
+              <option value="co2">Carbon dioxide (&gamma; 1.29, R 188.92)</option>
+              <option value="hot">Hot combustion products, approx. (&gamma; 1.20, R 378)</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          <div class="row2">
+            <label>&gamma; <span class="unit">&ndash;</span>
+              <input id="gamma" type="number" step="any" min="1.01" max="2.99" value="1.4"></label>
+            <label>R <span class="unit">J/(kg&middot;K)</span>
+              <input id="R" type="number" step="any" min="1" value="287.05"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Chamber (stagnation)</legend>
+          <div class="row2">
+            <label>p<sub>0</sub> <span class="unit">kPa</span>
+              <input id="p0" type="number" step="any" min="0.001" value="1000"></label>
+            <label>T<sub>0</sub> <span class="unit">K</span>
+              <input id="T0" type="number" step="any" min="1" value="500"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Geometry</legend>
+          <div class="row2">
+            <label>Throat area A<sub>t</sub> <span class="unit">cm&sup2;</span>
+              <input id="At" type="number" step="any" min="0.0001" value="10"></label>
+            <label>A<sub>e</sub>/A<sub>t</sub> <span class="unit">&ndash;</span>
+              <input id="AeAt" type="number" step="any" min="1.001" value="3"></label>
+          </div>
+          <label class="range-label">Exit/throat area ratio
+            <input id="AeAtRange" type="range" min="1.01" max="25" step="0.01" value="3"></label>
+          <div class="row2">
+            <label>Inlet A<sub>i</sub>/A<sub>t</sub> <span class="unit">&ndash;</span>
+              <input id="AiAt" type="number" step="any" min="1.01" value="4"></label>
+            <label>Contour
+              <select id="contour">
+                <option value="conical">Conical</option>
+                <option value="parabolic">Parabolic (bell-like)</option>
+                <option value="cosine">Cosine (smooth)</option>
+              </select>
+            </label>
+          </div>
+          <div class="row2">
+            <label>Converging length <span class="unit">cm</span>
+              <input id="Lc" type="number" step="any" min="0.01" value="8"></label>
+            <label>Diverging length <span class="unit">cm</span>
+              <input id="Ld" type="number" step="any" min="0.01" value="15"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Back pressure</legend>
+          <label>p<sub>b</sub> <span class="unit">kPa</span>
+            <input id="pb" type="number" step="any" min="0" value="101.325"></label>
+          <label class="range-label">p<sub>b</sub>/p<sub>0</sub> (log scale) <output id="pbrOut"></output>
+            <input id="pbRange" type="range" min="-4" max="0" step="0.001" value="-1"></label>
+          <div class="presets" role="group" aria-label="Back-pressure presets">
+            <button type="button" data-pb="sea">Sea level</button>
+            <button type="button" data-pb="vac">Vacuum</button>
+            <button type="button" data-pb="pe3">Design</button>
+            <button type="button" data-pb="pe2">Shock at exit</button>
+            <button type="button" data-pb="mid">Shock inside</button>
+            <button type="button" data-pb="pe1">Sonic throat only</button>
+          </div>
+        </fieldset>
+        <p id="error" class="error" role="alert" hidden></p>
+      </form>
+    </aside>
+
+    <main>
+      <section class="card regime-card" aria-live="polite">
+        <div class="regime-head">
+          <span id="regimeChip" class="chip"></span>
+          <p id="regimeText" class="regime-text"></p>
+        </div>
+        <div id="pmap" class="pmap" title="Click to set the back pressure"></div>
+        <ul id="notes" class="notes"></ul>
+      </section>
+
+      <section class="card">
+        <h2>Nozzle and Mach number</h2>
+        <div id="nozzle" class="nozzle"></div>
+      </section>
+
+      <section class="card results">
+        <div>
+          <h2>Exit conditions</h2>
+          <table id="exitTable"></table>
+        </div>
+        <div>
+          <h2>Performance</h2>
+          <table id="perfTable"></table>
+        </div>
+        <div>
+          <h2>Shock and critical pressures</h2>
+          <table id="shockTable"></table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="plots-head">
+          <h2>Axial distributions</h2>
+          <p id="readout" class="readout">Hover a plot to read values.</p>
+        </div>
+        <div class="plots">
+          <div id="plotM"></div>
+          <div id="plotP"></div>
+          <div id="plotT"></div>
+          <div id="plotR"></div>
+        </div>
+      </section>
+
+      <section class="card about">
+        <h2>Model in brief</h2>
+        <p>Steady, adiabatic, inviscid quasi-one-dimensional flow of a calorically perfect gas. Upstream of any shock the flow is isentropic with chamber stagnation pressure p<sub>0</sub>; a normal shock lowers the stagnation pressure to p<sub>02</sub> and the flow behind it is again isentropic and subsonic. The back pressure fixes the regime through three critical values: p<sub>e1</sub> (sonic throat, subsonic exit), p<sub>e2</sub> (normal shock at the exit plane) and p<sub>e3</sub> (design exit pressure). Wall friction, heat transfer, boundary-layer separation, oblique shock and expansion-fan structure outside the nozzle, divergence losses and real-gas effects are not modelled. Thrust is the 1-D value F = &#7745;u<sub>e</sub> + (p<sub>e</sub> &minus; p<sub>b</sub>)A<sub>e</sub>.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer>Validated against isentropic and normal-shock tables (&gamma; = 1.4); see <code>tests/validate.js</code>.</footer>
+
+  <script src="js/physics.js"></script>
+  <script src="js/plot.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
