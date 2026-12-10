@@ -118,5 +118,36 @@ r = N.solve(Object.assign({}, base, { pb: 0.99 * base.p0 }));
 check('subsonic: exit Mach from pe/p0 = 0.99', r.exit.M, N.machFromPRatio(0.99, g), 1e-8);
 checkTrue('subsonic: throat Mach < 1', r.points.find((p) => p.x === 0).M < 1);
 
+
+console.log('\n-- Throat-area roundoff (integer throat areas 1..100 cm^2, default case) --');
+{
+  const base = { gamma: 1.4, R: 287.05, p0: 1e6, T0: 500, pb: 101325, AeAt: 3, AiAt: 4,
+                 Lc: 0.08, Ld: 0.15, N: 200 };
+  for (const contour of ['conical', 'parabolic', 'cosine']) {
+    let solved = 0, worst = 0;
+    for (let a = 1; a <= 100; a++) {
+      try {
+        const r = N.solve(Object.assign({}, base, { contour, At: a * 1e-4 }));
+        solved++;
+        // Choked mdot is linear in At: mdot/At must be the same for every size.
+        const ref = N.chokedMassFlow(base.p0, base.T0, 1, base.gamma, base.R);
+        worst = Math.max(worst, Math.abs(r.mdot / (a * 1e-4) - ref) / ref);
+      } catch (e) { /* counted as not solved */ }
+    }
+    checkTrue(contour + ': all 100 throat areas solve (got ' + solved + ')', solved === 100);
+    check(contour + ': mdot/At constant across sizes (max rel. dev.)', 1 + worst, 1, 1e-12);
+  }
+  let threw = false;
+  try { N.machFromAreaRatio(0.999, 1.4, true); } catch (e) { threw = true; }
+  checkTrue('A/A* = 0.999 is still rejected as invalid', threw);
+  checkTrue('A/A* = 1 - 2e-16 is treated as sonic (M = 1)', N.machFromAreaRatio(1 - 2e-16, 1.4, true) === 1);
+  threw = false;
+  try { N.solve(Object.assign({}, base, { contour: 'conical', At: 1e-3, pb: -1000 })); } catch (e) { threw = true; }
+  checkTrue('negative back pressure is rejected', threw);
+  threw = false;
+  try { N.solve(Object.assign({}, base, { contour: 'conical', At: 1e-3, pb: NaN })); } catch (e) { threw = true; }
+  checkTrue('empty (NaN) back pressure is rejected', threw);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

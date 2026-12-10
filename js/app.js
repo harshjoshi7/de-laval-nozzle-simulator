@@ -363,8 +363,11 @@
   $('AeAt').addEventListener('input', () => { $('AeAtRange').value = $('AeAt').value; update(); });
   $('AeAtRange').addEventListener('input', () => { $('AeAt').value = $('AeAtRange').value; update(); });
   $('pb').addEventListener('input', () => {
+    // Pass empty or negative entries through unchanged so solve() rejects them and the
+    // page shows the input-error state instead of silently keeping or clamping a value.
     const v = parseFloat($('pb').value);
-    if (isFinite(v)) { setPb(v * 1e3, true); update(); }
+    pbPa = isFinite(v) ? v * 1e3 : NaN;
+    update();
   });
   $('pbRange').addEventListener('input', () => {
     setPb(Math.pow(10, parseFloat($('pbRange').value)) * num('p0') * 1e3);

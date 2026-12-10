@@ -44,10 +44,15 @@
     return 0.5 * (lo + hi);
   }
 
+  const AR_TOL = 1e-12;   // machine-precision band around A/A* = 1
+
   /** Mach number for a given A/A* on the subsonic (supersonic=false) or supersonic branch. */
   function machFromAreaRatio(AR, g, supersonic) {
-    if (!(AR >= 1)) throw new RangeError('A/A* must be >= 1 (got ' + AR + ')');
-    if (AR - 1 < 1e-14) return 1;
+    // Areas rebuilt from radii (A = pi r^2, r = sqrt(At/pi)) carry roundoff of a few ulp,
+    // so values within AR_TOL of 1 on either side are the sonic point. Anything further
+    // below 1 is a genuinely invalid area ratio and is still rejected.
+    if (!(AR >= 1 - AR_TOL)) throw new RangeError('A/A* must be >= 1 (got ' + AR + ')');
+    if (AR <= 1 + AR_TOL) return 1;
     const f = (M) => areaRatio(M, g) - AR;
     if (!supersonic) return bisect(f, 1e-12, 1, 1e-14);
     let hi = 2;
@@ -135,7 +140,8 @@
       else f = s;
       return rt + (re - rt) * f;
     }
-    function area(x) { const r = radius(x); return Math.PI * r * r; }
+    // Scale by At rather than recomputing pi r^2 so that area(0) is exactly At.
+    function area(x) { const f = radius(x) / rt; return At * f * f; }
     /** x in the diverging section where A/At = target (monotonic there). */
     function xFromDivergingAreaRatio(target) {
       if (target <= 1) return 0;
