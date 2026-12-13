@@ -12,15 +12,16 @@
     hot: { gamma: 1.2, R: 378 }
   };
   const REGIME_COLOR = {
-    none: 'var(--c-none)', subsonic: 'var(--c-subsonic)', shock: 'var(--c-shock)',
+    none: 'var(--c-none)', reverse: 'var(--c-reverse)', subsonic: 'var(--c-subsonic)', shock: 'var(--c-shock)',
     over: 'var(--c-over)', ideal: 'var(--c-ideal)', under: 'var(--c-under)'
   };
   const REGIME_SHORT = {
-    none: 'No flow', subsonic: 'Subsonic', shock: 'Shock in nozzle',
+    none: 'No flow', reverse: 'pb > p0: not modelled', subsonic: 'Subsonic', shock: 'Shock in nozzle',
     over: 'Over-expanded', ideal: 'Ideally expanded', under: 'Under-expanded'
   };
   const REGIME_TEXT = {
-    none: 'Back pressure is at or above chamber pressure, so there is no flow.',
+    none: 'Back pressure equals chamber pressure: the gas is at rest, so mass flow, thrust and C<sub>F</sub> are zero.',
+    reverse: 'Back pressure is above chamber pressure. Gas would flow backwards into the chamber; this model only solves forward flow, so no mass flow, thrust or C<sub>F</sub> is given.',
     subsonic: 'Back pressure is above the first critical value p<sub>e1</sub>. The throat is not sonic; the nozzle acts as a venturi and the mass flow depends on p<sub>b</sub>.',
     shock: 'The throat is choked. A normal shock stands in the diverging section; the flow behind it is subsonic and leaves at p<sub>e</sub> = p<sub>b</sub>.',
     over: 'The nozzle flows full and supersonic, but p<sub>e</sub> &lt; p<sub>b</sub>. Oblique shocks outside the exit raise the jet pressure to ambient.',
@@ -202,10 +203,10 @@
       el('path', { d: fan, class: 'plume-fan' }, svg);
       el('path', { d: `M${xe} ${top} Q${xe + len * 0.4} ${top - spread} ${plumeEnd} ${top - spread * 0.7}` +
                       `M${xe} ${bot} Q${xe + len * 0.4} ${bot + spread} ${plumeEnd} ${bot + spread * 0.7}`, class: 'plume' }, svg);
-    } else if (res.regime !== 'none') {
+    } else if (res.flowModelled && res.regime !== 'none') {
       el('path', { d: `M${xe} ${top} L${plumeEnd} ${top}M${xe} ${bot} L${plumeEnd} ${bot}`, class: 'plume' }, svg);
     }
-    if (res.regime !== 'none') {
+    if (res.flowModelled && res.regime !== 'none') {
       el('text', { x: plumeEnd, y: H - 46, 'text-anchor': 'end' }, svg).textContent = 'jet outside exit: schematic only';
     }
 
@@ -227,23 +228,37 @@
   // ---------- Tables ----------
   function fillTables(res) {
     const e = res.exit, crit = res.critical, p0 = res.inputs.p0, geo = res.geometry;
-    const none = res.regime === 'none';
+    const none = res.regime === 'none' || res.regime === 'reverse';
+    const na = '&ndash;';
+    const ev = (s) => res.flowModelled ? s : na;      // no exit state for pb > p0
+    const eu = (u) => res.flowModelled ? u : '';
     $('exitTable').innerHTML =
-      row('Mach number M<sub>e</sub>', fmt(e.M)) +
-      row('Static pressure p<sub>e</sub>', fmt(e.p / 1e3), 'kPa') +
-      row('p<sub>e</sub> / p<sub>b</sub>', res.inputs.pb > 0 ? fmt(e.p / res.inputs.pb) : '&infin;') +
-      row('Static temperature T<sub>e</sub>', fmt(e.T), 'K') +
-      row('Density &rho;<sub>e</sub>', fmt(e.rho), 'kg/m&sup3;') +
-      row('Velocity u<sub>e</sub>', fmt(e.u), 'm/s') +
+      row('Mach number M<sub>e</sub>', ev(fmt(e.M))) +
+      row('Static pressure p<sub>e</sub>', ev(fmt(e.p / 1e3)), eu('kPa')) +
+      row('p<sub>e</sub> / p<sub>b</sub>', ev(res.inputs.pb > 0 ? fmt(e.p / res.inputs.pb) : '&infin;')) +
+      row('Static temperature T<sub>e</sub>', ev(fmt(e.T)), eu('K')) +
+      row('Density &rho;<sub>e</sub>', ev(fmt(e.rho)), eu('kg/m&sup3;')) +
+      row('Velocity u<sub>e</sub>', ev(fmt(e.u)), eu('m/s')) +
       row('Exit area A<sub>e</sub>', fmt(res.Ae * 1e4), 'cm&sup2;');
-    const F = res.thrust, Fbig = Math.abs(F) >= 1e3;
-    let perf =
+    const force = (v) => v == null ? [na, ''] : Math.abs(v) >= 1e3 ? [fmt(v / 1e3), 'kN'] : [fmt(v), 'N'];
+    let perf;
+    if (!res.flowModelled) {
+      // pb > p0: only the static pressure difference on the exit area is defined; it is not thrust.
+      perf =
+        row('Mass flow rate &#7745;', na + ' (reverse flow, not modelled)') +
+        row('Thrust F', na) +
+        row('Thrust coefficient C<sub>F</sub>', na) +
+        row('Static pressure-area term (p<sub>0</sub> &minus; p<sub>b</sub>)A<sub>e</sub> (not thrust)', ...force(res.pressureAreaTerm));
+    } else perf =
       row('Mass flow rate &#7745;', fmt(res.mdot), 'kg/s') +
       row('Choked?', none ? 'no' : res.choked ? 'yes' : 'no') +
-      row('Thrust F', fmt(Fbig ? F / 1e3 : F), Fbig ? 'kN' : 'N') +
+      row('Thrust F', ...force(res.thrust)) +
+      row('&nbsp;&nbsp;momentum term &#7745;u<sub>e</sub>', ...force(res.thrustMomentum)) +
+      row('&nbsp;&nbsp;pressure term (p<sub>e</sub> &minus; p<sub>b</sub>)A<sub>e</sub>', ...force(res.thrustPressure)) +
       row('Thrust coefficient C<sub>F</sub>', fmt(res.CF)) +
       row('Characteristic velocity c*', res.choked ? fmt(res.cstar) : '&ndash;', 'm/s') +
       row('Specific impulse I<sub>sp</sub>', none ? '&ndash;' : fmt(res.Isp), 's');
+    if (!res.flowModelled) perf += row('Characteristic velocity c*', na) + row('Specific impulse I<sub>sp</sub>', na);
     if (geo.lambda != null && !none) {
       const Fl = geo.lambda * res.mdot * e.u + (e.p - res.inputs.pb) * res.Ae;
       perf += row('Conical half-angle', fmt(geo.halfAngle * 180 / Math.PI, 3), 'deg') +

@@ -57,7 +57,8 @@ through three critical values:
 
 | Range of p_b/p₀ | Regime |
 |---|---|
-| p_b ≥ p₀ | no flow |
+| p_b = p₀ (within 1e-12) | no flow: gas at rest, ṁ = F = C_F = 0 |
+| p_b > p₀ | not modelled: the flow would reverse into the chamber. No mass flow, thrust or C_F is given; only the static pressure-area term (p₀ − p_b)Aₑ is shown, labelled as not thrust |
 | p_e1 < p_b < p₀ | subsonic throughout; throat not sonic (venturi); mass flow depends on p_b |
 | p_e2 ≤ p_b ≤ p_e1 | choked; normal shock in the diverging section (at the throat when p_b = p_e1, at the exit plane when p_b = p_e2) |
 | p_e3 < p_b < p_e2 | over-expanded: nozzle flows full and supersonic; oblique shocks outside the exit |
@@ -83,7 +84,7 @@ then gives the Mach number everywhere.
 **Performance.**
 
 - Choked mass flow: ṁ = p₀ Aₜ √(γ/(R T₀)) · (2/(γ+1))^((γ+1)/(2(γ−1))). Unchoked: ṁ = ρₑuₑAₑ.
-- Thrust: F = ṁ uₑ + (pₑ − p_b) Aₑ
+- Thrust: F = ṁ uₑ + (pₑ − p_b) Aₑ (the momentum and pressure terms are also listed separately)
 - Thrust coefficient: C_F = F / (p₀ Aₜ);  c* = p₀Aₜ/ṁ;  I_sp = F / (ṁ g₀), g₀ = 9.80665 m/s²
 
 For a conical contour the page also shows the half-angle α and the divergence factor
@@ -146,6 +147,7 @@ It currently reports 60 passing checks:
 - Thrust coefficient from F = ṁuₑ + (pₑ − p_b)Aₑ agrees with the closed-form ideal C_F
   expression (Sutton & Biblarz); the choked-flow coefficient for air (≈ 0.0404 in
   SI units) is reproduced.
+- The closed-form ideal C_F (`CFideal` in the solver result) assumes a choked throat and isentropic flow from the chamber to the exit. It is reported only in the over-, ideally and under-expanded regimes, where it equals the computed C_F to 1e-9 (`CFidealValid: true`). With a shock in the nozzle or an unchoked (subsonic) nozzle it is `null`: the formula would overstate C_F by up to about 8× there. The computed C_F is always given. The page shows only the computed C_F.
 
 These checks confirm that the code implements the textbook quasi-1D relations
 correctly. They do not show that quasi-1D theory predicts a real nozzle well; see the

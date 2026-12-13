@@ -105,7 +105,12 @@
     return p0 * At * Math.sqrt(g / (R * T0)) * Math.pow(2 / (g + 1), (g + 1) / (2 * (g - 1)));
   }
 
-  /** Ideal thrust coefficient (closed form, e.g. Sutton & Biblarz) given pe/p0, pb/p0, Ae/At. */
+  /** Ideal thrust coefficient (closed form, e.g. Sutton & Biblarz) given pe/p0, pb/p0, Ae/At.
+   *  Assumes a choked throat (choked mass flow) and isentropic flow from the chamber to the exit
+   *  (exit velocity from pe/p0). solve() reports it only where both hold: the over-, ideally and
+   *  under-expanded regimes. With a shock in the nozzle the exit stagnation pressure is p02 < p0, and
+   *  with an unchoked (subsonic) nozzle the mass flow is below the choked value, so the formula
+   *  does not describe those flows. */
   function idealThrustCoefficient(pe_p0, pb_p0, AeAt, g) {
     const mom = Math.sqrt((2 * g * g / (g - 1)) *
       Math.pow(2 / (g + 1), (g + 1) / (g - 1)) *
@@ -173,7 +178,8 @@
   }
 
   const REGIMES = {
-    none: 'No flow',
+    none: 'No flow (back pressure equals chamber pressure)',
+    reverse: 'Back pressure above chamber pressure: reverse flow, not modelled',
     subsonic: 'Subsonic throughout (not choked)',
     shock: 'Choked, normal shock in diverging section',
     over: 'Over-expanded (shocks outside the nozzle)',
@@ -203,8 +209,13 @@
     let choked = true;
     let MeSubUnchoked = null;
 
-    if (pbr >= 1) {
-      regime = 'none';
+    if (pbr > 1 + 1e-12) {
+      // pb > p0 would drive flow backwards into the chamber. This 1-D forward-flow model has no
+      // solution for that case, so no flow results are reported (see 'reverse' below).
+      regime = 'reverse';
+      choked = false;
+    } else if (pbr >= 1 - 1e-12) {
+      regime = 'none';           // equal pressures: fluid at rest, zero thrust
       choked = false;
     } else if (pbr > crit.pe1) {
       regime = 'subsonic';
@@ -235,7 +246,7 @@
     // Local state at area ratio A/At and position x.
     function stateAt(x) {
       const A = geo.area(x);
-      if (regime === 'none') return { M: 0, p0loc: p0 };
+      if (regime === 'none' || regime === 'reverse') return { M: 0, p0loc: p0 };
       if (!choked) {
         return { M: machFromAreaRatio(A / AstarUp, g, false), p0loc: p0 };
       }
@@ -280,7 +291,7 @@
 
     // Exit conditions.
     let exit;
-    if (regime === 'none') {
+    if (regime === 'none' || regime === 'reverse') {
       exit = pack(geo.Ld, { M: 0, p0loc: p0 });
     } else if (regime === 'shock' && shock.AsAt >= AeAt - 1e-12) {
       exit = pack(geo.Ld, { M: shock.M2, p0loc: p0 * shock.p02p01 });
@@ -288,15 +299,27 @@
       exit = pack(geo.Ld, stateAt(geo.Ld));
     }
 
-    const mdot = regime === 'none' ? 0
+    const reverse = regime === 'reverse';
+    const cfIdealValid = regime === 'over' || regime === 'ideal' || regime === 'under';
+    const mdot = reverse ? null : regime === 'none' ? 0
       : choked ? chokedMassFlow(p0, T0, At, g, R)
       : exit.rho * exit.u * Ae;
-    const thrust = mdot * exit.u + (exit.p - pb) * Ae;
-    const CF = thrust / (p0 * At);
+    // Thrust = momentum term + pressure term, reported separately as well as summed.
+    // In the 'none' band (|pb/p0 - 1| <= 1e-12) the pressures are equal by definition: both terms are 0.
+    const thrustMomentum = reverse ? null : regime === 'none' ? 0 : mdot * exit.u;
+    const thrustPressure = reverse ? null : regime === 'none' ? 0 : (exit.p - pb) * Ae;
+    const thrust = reverse ? null : thrustMomentum + thrustPressure;
+    const CF = reverse ? null : thrust / (p0 * At);
     const cstar = mdot > 0 ? p0 * At / mdot : null;
     const Isp = mdot > 0 ? thrust / (mdot * G0) : null;
+    // With pb > p0 the only defined quantity is the static pressure difference acting on the exit
+    // area, (p0 - pb) Ae. It is not a thrust and the real (reverse) flow is not computed.
+    const pressureAreaTerm = reverse ? (p0 - pb) * Ae : null;
 
     const notes = [];
+    if (reverse) notes.push('Back pressure exceeds chamber pressure (pb/p0 = ' + pbr.toFixed(4) + '). ' +
+      'Gas would flow backwards into the chamber; this forward-flow model does not solve that case, ' +
+      'so no mass flow, thrust or C<sub>F</sub> is given. The profiles show the chamber state only.');
     if (regime === 'over') {
       const ratio = exit.p / pb;
       // Summerfield criterion (empirical): separation likely when pe/pb < ~0.4.
@@ -312,7 +335,10 @@
     return {
       inputs: inp, geometry: geo, critical: crit, regime, regimeLabel: REGIMES[regime],
       choked, shock, points, exit, mdot, thrust, CF, cstar, Isp, Ae, notes,
-      CFideal: regime === 'none' ? 0 : idealThrustCoefficient(exit.p / p0, pbr, AeAt, g)
+      thrustMomentum, thrustPressure, pressureAreaTerm, flowModelled: !reverse,
+      // Closed-form C_F only where its assumptions hold (choked, shock-free); otherwise null.
+      CFidealValid: cfIdealValid,
+      CFideal: cfIdealValid ? idealThrustCoefficient(exit.p / p0, pbr, AeAt, g) : null
     };
   }
 

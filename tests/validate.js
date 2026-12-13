@@ -103,6 +103,21 @@ check('pb = pe2 -> shock area ratio = Ae/At', r.shock.AsAt, 2, 1e-6);
 r = N.solve(Object.assign({}, base, { pb: crit.pe1 * base.p0 * (1 - 1e-9) }));
 check('pb = pe1 -> shock Mach M1 = 1 (at throat)', r.shock.M1, 1, 1e-3);
 
+console.log('\n-- Closed-form ideal CF: reported only where it applies --');
+{
+  const reg = {};
+  for (const AeAt of [1.5, 2, 4, 10]) for (const gg of [1.2, 1.4]) for (let i = 1; i < 200; i++) {
+    const rr = N.solve(Object.assign({}, base, { gamma: gg, AeAt, pb: (i / 200) * base.p0 }));
+    const k = rr.regime, ok = ['over', 'ideal', 'under'].includes(k);
+    reg[k] = reg[k] || { n: 0, bad: 0 };
+    reg[k].n++;
+    const good = ok ? rr.CFidealValid === true && Math.abs(rr.CFideal - rr.CF) <= 1e-9 * Math.abs(rr.CF)
+                    : rr.CFidealValid === false && rr.CFideal === null && Number.isFinite(rr.CF);
+    if (!good) reg[k].bad++;
+  }
+  for (const k of ['subsonic', 'shock', 'over', 'ideal', 'under'])
+    checkTrue(`${k}: ideal CF ${['over', 'ideal', 'under'].includes(k) ? 'equals CF (1e-9)' : 'null (choked/isentropic assumption fails), CF still finite'} in ${reg[k] ? reg[k].n : 0} cases`, reg[k] && reg[k].n > 0 && reg[k].bad === 0);
+}
 console.log('\n-- Mass flow and thrust: two independent routes --');
 for (const pbr of [0.30, crit.pe3, 0.02]) {
   r = N.solve(Object.assign({}, base, { pb: pbr * base.p0 }));
@@ -147,6 +162,34 @@ console.log('\n-- Throat-area roundoff (integer throat areas 1..100 cm^2, defaul
   threw = false;
   try { N.solve(Object.assign({}, base, { contour: 'conical', At: 1e-3, pb: NaN })); } catch (e) { threw = true; }
   checkTrue('empty (NaN) back pressure is rejected', threw);
+}
+
+console.log('\n-- Back pressure at or above chamber pressure --');
+{
+  const base = { gamma: 1.4, R: 287.05, p0: 1e6, T0: 500, At: 10e-4, AeAt: 3, AiAt: 4,
+                 Lc: 0.08, Ld: 0.15, contour: 'conical', N: 200 };
+  // Equal pressures: fluid at rest, everything zero.
+  let r = N.solve(Object.assign({}, base, { pb: 1e6 }));
+  checkTrue('pb = p0: regime none, flow modelled', r.regime === 'none' && r.flowModelled === true);
+  // Expectation changed (Dec 2026): the closed-form ideal CF assumes a choked, isentropic nozzle,
+  // which does not hold at rest, so it is now null there (it was 0).
+  checkTrue('pb = p0: mdot, thrust and CF exactly 0; closed-form ideal CF not applicable (null)',
+            r.mdot === 0 && r.thrust === 0 && r.CF === 0 && r.CFideal === null && r.CFidealValid === false && r.thrustPressure === 0);
+  // pb > p0 (audit case 1,000 kPa / 1,100 kPa, At 10 cm^2, Ae/At 3): reverse flow, not modelled.
+  r = N.solve(Object.assign({}, base, { pb: 1.1e6 }));
+  checkTrue('pb > p0: regime reverse, flow not modelled', r.regime === 'reverse' && r.flowModelled === false);
+  checkTrue('pb > p0: no mass flow, thrust, CF, ideal CF, Isp (null, not a number)',
+            [r.mdot, r.thrust, r.CF, r.CFideal, r.Isp, r.thrustMomentum, r.thrustPressure].every((v) => v === null));
+  check('pb > p0: static pressure-area term (p0 - pb) Ae = -300 N, reported separately',
+        r.pressureAreaTerm, -300, 1e-12);
+  checkTrue('pb > p0: note explains the unsupported case', r.notes.some((n) => /reverse|backwards/.test(n)));
+  // Just below p0: ordinary subsonic flow; thrust = momentum + pressure terms.
+  r = N.solve(Object.assign({}, base, { pb: 0.999e6 }));
+  checkTrue('pb = 0.999 p0: subsonic with positive mass flow', r.regime === 'subsonic' && r.mdot > 0);
+  for (const pbr of [0.999, 0.5, 0.2, 0.05, 0.01]) {
+    r = N.solve(Object.assign({}, base, { pb: pbr * base.p0 }));
+    check('pb/p0=' + pbr + '  thrust = momentum term + pressure term', r.thrust, r.thrustMomentum + r.thrustPressure, 1e-12);
+  }
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
