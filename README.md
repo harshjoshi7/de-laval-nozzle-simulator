@@ -128,7 +128,7 @@ independent relations. Run it with Node.js (no dependencies):
 node tests/validate.js
 ```
 
-It currently reports 60 passing checks:
+It currently reports 87 passing checks, including:
 
 - Isentropic table values for γ = 1.4 (NACA Report 1135; Anderson, *Modern
   Compressible Flow*, App. A): e.g. at M = 2, A/A* = 1.6875, p/p₀ = 0.12780,
