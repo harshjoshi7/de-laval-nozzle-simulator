@@ -182,3 +182,7 @@ tests/validate.js validation script
 - J. D. Anderson, *Modern Compressible Flow: With Historical Perspective*, 3rd ed.,
   McGraw-Hill, 2003, Ch. 3 and 5.
 - G. P. Sutton and O. Biblarz, *Rocket Propulsion Elements*, 9th ed., Wiley, 2017, Ch. 3.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
