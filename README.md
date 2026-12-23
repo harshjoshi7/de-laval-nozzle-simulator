@@ -8,6 +8,8 @@ conditions, mass flow, thrust and thrust coefficient.
 
 **Live page:** https://harshjoshi7.github.io/de-laval-nozzle-simulator/
 
+![The simulator with an over-expanded air nozzle: flow regime bar, nozzle coloured by Mach number, exit conditions and thrust](docs/simulator.jpg)
+
 It is a static site (plain HTML, CSS and JavaScript, no libraries, no build step), so it
 runs from GitHub Pages or from any local web server.
 
