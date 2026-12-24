@@ -79,10 +79,13 @@
   function pmapRange(crit) {
     return Math.max(-5, Math.min(-2, Math.floor(Math.log10(crit.pe3)) - 0.5));
   }
+  // On a phone the drawings use a narrower canvas, so their text is not shrunk below reading size.
+  const phone = matchMedia('(max-width: 600px)');
+  const drawingWidth = () => phone.matches ? 380 : 900;
   function drawPressureMap(res) {
     const host = $('pmap');
     host.textContent = '';
-    const W = 900, H = 70, x0 = 10, x1 = 890, y0 = 4, h = 28;
+    const W = drawingWidth(), H = 70, x0 = 10, x1 = W - 10, y0 = 4, h = 28;
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img',
       'aria-label': 'Flow regime versus back pressure ratio, log scale' }, host);
     const crit = res.critical, lo = pmapRange(crit);
@@ -105,14 +108,15 @@
       }
     }
     const crits = [['pₑ₃', crit.pe3], ['pₑ₂', crit.pe2], ['pₑ₁', crit.pe1]];
-    let lastX = -1e9;
+    const rowEnd = [-1e9, -1e9];                      // centre of the last label in each of the two rows
     for (const [lab, r] of crits) {
       const x = X(r);
       el('line', { x1: x, x2: x, y1: y0, y2: y0 + h, class: 'crit' }, svg);
-      const t = el('text', { x, y: y0 + h + 13, 'text-anchor': 'middle' }, svg);
-      t.textContent = lab + ' ' + fmt(r, 3);
-      if (x - lastX < 70) t.setAttribute('y', y0 + h + 25);
-      lastX = x;
+      const xt = Math.min(x1 - 32, Math.max(x0 + 32, x));      // keep the label inside the drawing
+      const line = xt - rowEnd[0] < 70 ? 1 : 0;
+      el('text', { x: xt, y: y0 + h + 13 + 12 * line, 'text-anchor': 'middle' }, svg)
+        .textContent = lab + ' ' + fmt(r, 3);
+      rowEnd[line] = xt;
     }
     // Current back pressure.
     const r = res.inputs.pb / res.inputs.p0;
@@ -120,7 +124,7 @@
     el('path', { d: `M${xp} ${y0 + h + 1} l-6 9 h12 z`, class: 'pb-marker' }, svg);
     el('line', { x1: xp, x2: xp, y1: y0, y2: y0 + h, stroke: '#111', 'stroke-width': 2 }, svg);
     el('text', { x: x0, y: H - 2 }, svg).textContent = 'pb/p0 = ' + fmt(Math.pow(10, lo), 2);
-    el('text', { x: x1, y: H - 2, 'text-anchor': 'end' }, svg).textContent = '1   (log scale; click to set pb)';
+    el('text', { x: x1, y: H - 2, 'text-anchor': 'end' }, svg).textContent = '1   (log scale; click or tap to set pb)';
     svg.addEventListener('click', (ev) => {
       const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
       const p = pt.matrixTransform(svg.getScreenCTM().inverse());
@@ -136,7 +140,7 @@
     const host = $('nozzle');
     host.textContent = '';
     const geo = res.geometry, pts = res.points;
-    const W = 900, H = 300, cx0 = 30, cx1 = 640, cy = 130, plumeEnd = 880;
+    const W = drawingWidth(), H = 300, cx0 = W === 900 ? 30 : 20, cx1 = W * 0.711, cy = 130, plumeEnd = W - 20;
     const kx = (cx1 - cx0) / (geo.Lc + geo.Ld);
     const maxR = Math.max(geo.ri, geo.re);
     let ky = Math.min(110 / maxR, Math.max(kx, 45 / maxR));
@@ -211,7 +215,7 @@
     }
 
     // Colour bar.
-    const bx = 30, by = H - 30, bw = 240, bh = 10;
+    const bx = cx0, by = H - 30, bw = Math.min(240, W * 0.4), bh = 10;
     const cg = el('linearGradient', { id: 'barGrad' }, defs);
     VIRIDIS.forEach((c, i) => el('stop', { offset: i / (VIRIDIS.length - 1), 'stop-color': c }, cg));
     el('rect', { x: bx, y: by, width: bw, height: bh, fill: 'url(#barGrad)' }, svg);
@@ -306,7 +310,7 @@
   function setCursor(xcm) {
     for (const k in plots) plots[k].setCursor(xcm);
     if (xcm == null || !last) {
-      $('readout').textContent = 'Hover a plot to read values.';
+      $('readout').textContent = 'Hover or tap a plot to read values.';
       if (nozzleCursor) nozzleCursor.setAttribute('visibility', 'hidden');
       return;
     }
@@ -323,8 +327,11 @@
   }
   for (const k in plots) {
     const p = plots[k];
-    p.hit.addEventListener('mousemove', (ev) => setCursor(p.xFromEvent(ev)));
-    p.hit.addEventListener('mouseleave', () => setCursor(null));
+    for (const type of ['pointerdown', 'pointermove']) {
+      p.hit.addEventListener(type, (ev) => setCursor(p.xFromEvent(ev)));
+    }
+    // After a tap the reading stays; a mouse clears it on leaving the plot.
+    p.hit.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') setCursor(null); });
   }
 
   // ---------- Main update ----------
@@ -401,6 +408,8 @@
     else if (k === 'pe1') setPb(crit.pe1 * p0 * (1 - 1e-9));
     update();
   }));
+
+  phone.addEventListener('change', update);
 
   setPb(101325);
   update();

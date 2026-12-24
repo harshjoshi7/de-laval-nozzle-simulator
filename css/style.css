@@ -3,7 +3,7 @@
   --panel: #ffffff;
   --ink: #1a1d22;
   --ink-2: #4a515c;
-  --ink-3: #7b8391;
+  --ink-3: #656d7a;
   --line: #dde1e7;
   --grid: #eceef2;
   --accent: #1d5fbf;
@@ -86,8 +86,9 @@ output { float: right; font: 12px var(--mono); color: var(--ink); }
 .error { color: var(--shock); font-size: 12.5px; margin: 10px 0 0; }
 
 /* ---------- Cards ---------- */
-main { display: grid; gap: 16px; min-width: 0; transition: opacity .15s; }
-main.stale { opacity: .4; }
+main { display: grid; gap: 16px; min-width: 0; }
+main > * { transition: opacity .15s; }
+main.stale > * { opacity: .4; }
 .card {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 14px 16px;
@@ -145,7 +146,7 @@ svg.plot { width: 100%; height: auto; display: block; }
 .plot .marker-label.shock { fill: var(--shock); }
 .plot .cursor { stroke: var(--ink); stroke-width: 1; opacity: .5; }
 .plot .cursor-dot { fill: var(--ink); }
-.plot .hit { cursor: crosshair; }
+.plot .hit { cursor: crosshair; touch-action: pan-y; }
 
 .about p { margin: 0; color: var(--ink-2); max-width: 90ch; }
 footer { text-align: center; color: var(--ink-3); font-size: 12px; padding: 8px 24px 24px; }
@@ -155,7 +156,12 @@ code { font-family: var(--mono); font-size: 12px; }
   .results { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; padding: 12px; }
+  /* The flow regime and the nozzle come first, then the inputs, then the detailed results. */
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  main { display: contents; }
+  main > .card { order: 2; min-width: 0; }
+  main > .regime-card, main > .nozzle-card { order: 0; }
+  .controls { order: 1; }
   .controls { position: static; max-height: none; }
   .plots { grid-template-columns: 1fr; }
   .results { grid-template-columns: 1fr; }
